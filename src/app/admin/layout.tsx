@@ -6,6 +6,8 @@ const nav = [
   { href: "/admin/clients", label: "Clients" },
   { href: "/admin/clients/new", label: "Add client" },
   { href: "/admin/tasks", label: "Tasks" },
+  { href: "/admin/quotations", label: "Quotations" },
+  { href: "/admin/change-requests", label: "Change requests" },
   { href: "/admin/renewals", label: "Renewals" },
   { href: "/admin/queries", label: "Queries" },
 ];

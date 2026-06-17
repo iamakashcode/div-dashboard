@@ -6,15 +6,31 @@ import { updateTaskStatus } from "@/app/employee/actions";
 
 const statusColor = { TODO: "gray", IN_PROGRESS: "yellow", DONE: "green" } as const;
 const prioColor = { LOW: "gray", MEDIUM: "blue", HIGH: "yellow", URGENT: "red" } as const;
+const crColor = {
+  SUBMITTED: "blue",
+  ACCEPTED: "purple",
+  IN_PROGRESS: "yellow",
+  COMPLETED: "green",
+  REJECTED: "red",
+} as const;
+
+export const dynamic = "force-dynamic";
 
 export default async function EmployeeDashboard() {
   const user = await requireRole("EMPLOYEE");
 
-  const tasks = await prisma.task.findMany({
-    where: { assigneeId: user.id },
-    orderBy: [{ status: "asc" }, { dueDate: "asc" }],
-    include: { project: { include: { client: true } } },
-  });
+  const [tasks, changeRequests] = await Promise.all([
+    prisma.task.findMany({
+      where: { assigneeId: user.id },
+      orderBy: [{ status: "asc" }, { dueDate: "asc" }],
+      include: { project: { include: { client: true } } },
+    }),
+    prisma.changeRequest.findMany({
+      where: { assigneeId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: { project: { include: { client: true } } },
+    }),
+  ]);
 
   const open = tasks.filter((t) => t.status !== "DONE").length;
   const done = tasks.length - open;
@@ -62,6 +78,30 @@ export default async function EmployeeDashboard() {
                   Save
                 </button>
               </form>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <h2 className="mb-3 mt-8 text-sm font-semibold text-gray-700">
+        Assigned change requests
+      </h2>
+      {changeRequests.length === 0 ? (
+        <EmptyState message="No change requests assigned to you." />
+      ) : (
+        <div className="space-y-3">
+          {changeRequests.map((cr) => (
+            <Card key={cr.id}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-medium text-gray-900">{cr.title}</p>
+                  <p className="text-xs text-gray-400">
+                    {cr.project.client.companyName} — {cr.project.name}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-600">{cr.details}</p>
+                </div>
+                <Badge color={crColor[cr.status]}>{cr.status.replace("_", " ")}</Badge>
+              </div>
             </Card>
           ))}
         </div>

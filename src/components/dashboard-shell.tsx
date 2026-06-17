@@ -17,7 +17,7 @@ export function DashboardShell({
 }) {
   return (
     <div className="flex min-h-screen bg-gray-50">
-      <aside className="flex w-60 flex-col bg-gray-900 px-4 py-6 text-white">
+      <aside className="no-print flex w-60 flex-col bg-gray-900 px-4 py-6 text-white">
         <div className="px-2">
           <p className="text-lg font-bold">{brand}</p>
           <p className="text-xs text-gray-400">{user.role} portal</p>

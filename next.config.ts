@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Puppeteer loads Chromium at runtime — keep it external (don't bundle).
+  serverExternalPackages: ["puppeteer"],
 };
 
 export default nextConfig;

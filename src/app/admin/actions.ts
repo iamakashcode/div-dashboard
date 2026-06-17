@@ -119,3 +119,21 @@ export async function replyToQuery(formData: FormData) {
   await prisma.query.update({ where: { id: queryId }, data: { status: "IN_PROGRESS" } });
   revalidatePath("/admin/queries");
 }
+
+// Update a change request's status, assigned employee, and admin note in one go.
+export async function updateChangeRequest(formData: FormData) {
+  await assertAdmin();
+  const id = String(formData.get("id"));
+  const status = String(formData.get("status"));
+  const assigneeId = String(formData.get("assigneeId") || "") || null;
+  const adminNote = String(formData.get("adminNote") || "").trim() || null;
+
+  await prisma.changeRequest.update({
+    where: { id },
+    data: { status: status as never, assigneeId, adminNote },
+  });
+
+  revalidatePath("/admin/change-requests");
+  revalidatePath("/employee");
+  revalidatePath("/client/projects");
+}

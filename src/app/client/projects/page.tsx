@@ -20,6 +20,8 @@ const crColor = {
   REJECTED: "red",
 } as const;
 
+export const dynamic = "force-dynamic";
+
 export default async function ClientProjectsPage() {
   const user = await requireRole("CLIENT");
   const client = await prisma.client.findUnique({
@@ -99,6 +101,12 @@ export default async function ClientProjectsPage() {
                             <Badge color={crColor[cr.status]}>{cr.status.replace("_", " ")}</Badge>
                           </div>
                           <p className="mt-1 text-xs text-gray-600">{cr.details}</p>
+                          {cr.adminNote && (
+                            <p className="mt-2 rounded bg-white px-2 py-1 text-xs text-gray-700">
+                              <span className="font-medium text-gray-500">Team response: </span>
+                              {cr.adminNote}
+                            </p>
+                          )}
                         </li>
                       ))}
                     </ul>

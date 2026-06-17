@@ -69,6 +69,13 @@ enum ChangeRequestStatus {
   REJECTED
 }
 
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
 // ---------------------------------------------------------------------------
 // Users & auth
 // ---------------------------------------------------------------------------
@@ -88,6 +95,9 @@ model User {
 
   // EMPLOYEE -> tasks assigned to them
   assignedTasks Task[] @relation("TaskAssignee")
+
+  // EMPLOYEE -> change requests assigned to them
+  assignedChangeRequests ChangeRequest[] @relation("ChangeRequestAssignee")
 
   // Actions this user authored
   createdTasks   Task[]          @relation("TaskCreator")
@@ -117,6 +127,7 @@ model Client {
   orders       Order[]
   payments     Payment[]
   queries      Query[]
+  quotations   Quotation[]
 }
 
 model Project {
@@ -236,6 +247,9 @@ model ChangeRequest {
   title       String
   details     String
   status      ChangeRequestStatus @default(SUBMITTED)
+  adminNote   String?             // admin's response / internal note, visible to client
+  assigneeId  String?
+  assignee    User?               @relation("ChangeRequestAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 }
@@ -277,4 +291,44 @@ model AuditLog {
   entityId  String?
   meta      String?
   createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Quotations (admin-built, editorial A4 document)
+// ---------------------------------------------------------------------------
+
+model Quotation {
+  id           String          @id @default(cuid())
+  number       String          @unique
+  status       QuotationStatus @default(DRAFT)
+
+  // optional link to an existing client
+  clientId     String?
+  client       Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  // From (defaults to the agency)
+  fromName     String          @default("Desire Div")
+  fromDetails  String?
+
+  // Billed to
+  billedToName String
+  billedToDesc String?
+
+  issuedDate   DateTime        @default(now())
+  validDays    Int             @default(15)
+
+  // Scope of work — array of { title, description }
+  items        Json
+
+  // Money, all in paise (INR smallest unit)
+  subtotal     Int
+  taxLabel     String?         // e.g. "GST (18%)"
+  taxAmount    Int             @default(0)
+  total        Int
+
+  terms        String?
+  paymentTo    String?
+
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 }
