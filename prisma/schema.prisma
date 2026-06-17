@@ -1,0 +1,280 @@
+// Prisma schema for the website-design agency client management dashboard.
+// Run: npx prisma migrate dev --name init  (then npx prisma db seed)
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+  CLIENT
+}
+
+enum ProjectStatus {
+  PLANNING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  ON_HOLD
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum ServiceType {
+  WEBSITE
+  HOSTING
+  DOMAIN
+  MAINTENANCE
+  SEO
+  OTHER
+}
+
+enum QueryStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ChangeRequestStatus {
+  SUBMITTED
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// Users & auth
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(CLIENT)
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // CLIENT -> their company profile
+  client Client?
+
+  // EMPLOYEE -> tasks assigned to them
+  assignedTasks Task[] @relation("TaskAssignee")
+
+  // Actions this user authored
+  createdTasks   Task[]          @relation("TaskCreator")
+  queryMessages  QueryMessage[]
+  auditLogs      AuditLog[]
+}
+
+// ---------------------------------------------------------------------------
+// Clients (the agency's customers) and their work
+// ---------------------------------------------------------------------------
+
+model Client {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String
+  contactName String?
+  phone       String?
+  address     String?
+  gstNumber   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projects     Project[]
+  services     Service[]
+  orders       Order[]
+  payments     Payment[]
+  queries      Query[]
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  clientId    String
+  client      Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  status      ProjectStatus @default(PLANNING)
+  liveUrl     String?
+  startDate   DateTime?
+  dueDate     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tasks          Task[]
+  changeRequests ChangeRequest[]
+  queries        Query[]
+  milestones     Milestone[]
+}
+
+model Milestone {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title      String
+  done       Boolean  @default(false)
+  dueDate    DateTime?
+  createdAt  DateTime @default(now())
+}
+
+// A recurring/billable service the agency provides to a client
+// (website plan, hosting, domain, AMC, SEO retainer, ...)
+model Service {
+  id          String      @id @default(cuid())
+  clientId    String
+  client      Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type        ServiceType @default(WEBSITE)
+  name        String
+  amount      Int         // price in paise (INR smallest unit)
+  billingCycle String     @default("YEARLY") // MONTHLY | QUARTERLY | YEARLY
+  startDate   DateTime    @default(now())
+  renewalDate DateTime    // next expiry / renewal date
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  orders   Order[]
+  payments Payment[]
+}
+
+// An order = an intent to pay (e.g. a renewal). Ties to Razorpay order id.
+model Order {
+  id              String        @id @default(cuid())
+  clientId        String
+  client          Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  serviceId       String?
+  service         Service?      @relation(fields: [serviceId], references: [id])
+  amount          Int           // in paise
+  currency        String        @default("INR")
+  status          PaymentStatus @default(PENDING)
+  razorpayOrderId String?       @unique
+  description     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  payment Payment?
+}
+
+model Payment {
+  id                  String        @id @default(cuid())
+  clientId            String
+  client              Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  orderId             String        @unique
+  order               Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  serviceId           String?
+  service             Service?      @relation(fields: [serviceId], references: [id])
+  amount              Int
+  status              PaymentStatus @default(PENDING)
+  razorpayPaymentId   String?       @unique
+  razorpaySignature   String?
+  method              String?
+  invoiceNumber       String?       @unique
+  paidAt              DateTime?
+  createdAt           DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Tasks (admin assigns to employees)
+// ---------------------------------------------------------------------------
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime?
+  projectId   String?
+  project     Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assigneeId  String?
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  creatorId   String
+  creator     User       @relation("TaskCreator", fields: [creatorId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Client-raised: change requests + support queries (with threaded messages)
+// ---------------------------------------------------------------------------
+
+model ChangeRequest {
+  id          String              @id @default(cuid())
+  projectId   String
+  project     Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  details     String
+  status      ChangeRequestStatus @default(SUBMITTED)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+}
+
+model Query {
+  id         String       @id @default(cuid())
+  clientId   String
+  client     Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projectId  String?
+  project    Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  subject    String
+  status     QueryStatus  @default(OPEN)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  messages QueryMessage[]
+}
+
+model QueryMessage {
+  id        String   @id @default(cuid())
+  queryId   String
+  query     Query    @relation(fields: [queryId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Audit log (who changed what)
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  meta      String?
+  createdAt DateTime @default(now())
+}
